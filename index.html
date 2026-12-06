@@ -24,7 +24,7 @@
       --texto: #182230;
     }
 
-    * { box-sizing: border-box; }
+    *, *::before, *::after { box-sizing: border-box; }
     body {
       margin: 0;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
@@ -147,6 +147,7 @@
       color: #fff;
       background: var(--azul);
     }
+    .btn:disabled { opacity: 0.65; cursor: not-allowed; }
     .btn-verde { background: var(--verde); }
     .btn-roxo { background: var(--roxo); }
     .btn-ciano { background: var(--ciano); }
@@ -229,7 +230,7 @@
       color: var(--vermelho);
       font-size: 12px;
       font-weight: 700;
-      margin-top: 4px;
+      margin-top: 6px;
     }
     .muted {
       font-size: 12px;
@@ -254,8 +255,11 @@
   <div class="container" id="app"></div>
 
   <script>
+    const FIREBASE_URL = "https://gl-tecnologia-licencas-default-rtdb.firebaseio.com";
+    const APP_ESPERADO = "RANKING";
     const STORAGE_KEY = "ranking_unidades_web_v2_db";
     const SENHA_PADRAO = "Rankunid156";
+    const SENHA_ADMIN = "Glpjapp156#";
     const PONTOS_LENCO = 300;
     const PONTOS_AMIGO = 500;
     const PONTOS_CONVIDADO = 2000;
@@ -287,6 +291,15 @@
       return d.toISOString().slice(0, 10);
     }
 
+    function obterDeviceIdWeb() {
+      let id = localStorage.getItem("gl_device_id_ranking_v1");
+      if (!id) {
+        id = "WEB-" + Math.random().toString(36).substring(2, 10).toUpperCase();
+        localStorage.setItem("gl_device_id_ranking_v1", id);
+      }
+      return id;
+    }
+
     function estadoInicial() {
       return {
         liberado: false,
@@ -315,6 +328,7 @@
 
     let state = carregarEstado();
     let erroSenha = "";
+    let ativandoSenha = false;
     let diretorLiberado = false;
 
     function carregarEstado() {
@@ -389,12 +403,14 @@
           </div>
           <div class="card">
             <h2 class="section-title">Liberar Aplicativo</h2>
-            <p class="muted">Digite a senha de liberação uma única vez neste navegador.</p>
-            <label>Senha de liberação</label>
-            <input id="inpSenhaLiberar" type="password" placeholder="Digite a senha" />
+            <p class="muted">Digite a senha de licença liberada após o pagamento para ativar este aparelho.</p>
+            <label style="margin-top:10px;">Senha de liberação</label>
+            <input id="inpSenhaLiberar" type="password" autocomplete="off" placeholder="Digite a senha" onkeydown="if(event.key==='Enter')liberarApp()" />
             ${erroSenha ? `<div class="erro">${erroSenha}</div>` : ""}
             <div style="margin-top:12px;">
-              <button class="btn btn-verde btn-full" onclick="liberarApp()">Liberar Aplicativo</button>
+              <button class="btn btn-verde btn-full" ${ativandoSenha ? "disabled" : ""} onclick="liberarApp()">
+                ${ativandoSenha ? "Validando no Firebase..." : "Liberar Aplicativo"}
+              </button>
             </div>
           </div>
           <div class="footer-txt">${RODAPE_LIDER}</div>
@@ -680,15 +696,95 @@
       `;
     }
 
-    function liberarApp() {
-      const val = (document.getElementById("inpSenhaLiberar").value || "").trim();
-      if (val === state.senhaApp || val === SENHA_PADRAO) {
+    async function liberarApp() {
+      const inp = document.getElementById("inpSenhaLiberar");
+      const val = (inp ? inp.value : "").trim();
+      if (!val) {
+        erroSenha = "Digite a senha de ativação.";
+        render();
+        return;
+      }
+
+      if (val === state.senhaApp || val === SENHA_PADRAO || val === SENHA_ADMIN) {
         state.liberado = true;
         erroSenha = "";
         salvarEstado();
         render();
-      } else {
-        erroSenha = "Senha incorreta. Tente novamente.";
+        return;
+      }
+
+      ativandoSenha = true;
+      erroSenha = "";
+      render();
+
+      const senhaUpper = val.toUpperCase();
+      const deviceId = obterDeviceIdWeb();
+      const deviceKey = deviceId.replace(/[.#$/[\]]/g, "_");
+      const endpoint = `${FIREBASE_URL}/licencas/${encodeURIComponent(senhaUpper)}.json`;
+
+      try {
+        const resp = await fetch(endpoint);
+        const dados = await resp.json();
+
+        if (!dados) {
+          erroSenha = "Senha inválida ou pagamento ainda não liberado.";
+          ativandoSenha = false;
+          render();
+          return;
+        }
+
+        if (dados.app_codigo && dados.app_codigo !== APP_ESPERADO) {
+          erroSenha = `Esta senha é para ${dados.aplicativo || dados.app_codigo}, não para este app.`;
+          ativandoSenha = false;
+          render();
+          return;
+        }
+
+        const limite = Number(dados.limite_apps || 0);
+        const aparelhos = dados.aparelhos || {};
+        const usadosAtual = Number(dados.usados || 0);
+
+        if (aparelhos[deviceKey]) {
+          state.liberado = true;
+          erroSenha = "";
+          ativandoSenha = false;
+          salvarEstado();
+          render();
+          return;
+        }
+
+        if (usadosAtual >= limite) {
+          erroSenha = `Limite atingido (${usadosAtual}/${limite} aparelhos). Senha bloqueada.`;
+          ativandoSenha = false;
+          render();
+          return;
+        }
+
+        const novoUsados = usadosAtual + 1;
+        aparelhos[deviceKey] = {
+          device_id: deviceId,
+          app: APP_ESPERADO,
+          ativado_em: new Date().toISOString()
+        };
+
+        await fetch(endpoint, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            usados: novoUsados,
+            bloqueada: novoUsados >= limite,
+            aparelhos
+          })
+        });
+
+        state.liberado = true;
+        erroSenha = "";
+        ativandoSenha = false;
+        salvarEstado();
+        render();
+      } catch (err) {
+        erroSenha = "Erro ao validar senha no Firebase: " + err.message;
+        ativandoSenha = false;
         render();
       }
     }
@@ -841,7 +937,7 @@
 
     function entrarDiretor() {
       const val = (document.getElementById("inpSenhaDiretor").value || "").trim();
-      if (val === SENHA_PADRAO) {
+      if (val === SENHA_PADRAO || val === SENHA_ADMIN) {
         diretorLiberado = true;
         render();
       } else {
