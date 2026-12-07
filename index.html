@@ -281,6 +281,18 @@
       { key: "visitarOrar", rotulo: "Unidade — Visitar uma pessoa e orar", pts: 1000 }
     ];
 
+    if (navigator.storage && navigator.storage.persist) {
+      navigator.storage.persist().catch(() => {});
+    }
+
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js").catch((err) => {
+          console.warn("Service Worker não registrado:", err);
+        });
+      });
+    }
+
     function hojeIso() {
       return new Date().toISOString().slice(0, 10);
     }
@@ -397,13 +409,13 @@
               <img class="header-logo" src="rank.png" alt="Logo Ranking Unidades" onerror="this.style.display='none'" />
               <div style="text-align:left;">
                 <h1 class="header-title">Ranking Unidades</h1>
-                <p class="header-sub">${state.nomeClube} • Acesso Web / iPhone</p>
+                <p class="header-sub">${state.nomeClube} • Acesso Web / Offline</p>
               </div>
             </div>
           </div>
           <div class="card">
             <h2 class="section-title">Liberar Aplicativo</h2>
-            <p class="muted">Digite a senha de licença liberada após o pagamento para ativar este aparelho.</p>
+            <p class="muted">Digite a senha de licença liberada após o pagamento para ativar este aparelho. Depois de liberado, continua funcionando offline.</p>
             <label style="margin-top:10px;">Senha de liberação</label>
             <input id="inpSenhaLiberar" type="password" autocomplete="off" placeholder="Digite a senha" onkeydown="if(event.key==='Enter')liberarApp()" />
             ${erroSenha ? `<div class="erro">${erroSenha}</div>` : ""}
@@ -720,10 +732,10 @@
       const senhaUpper = val.toUpperCase();
       const deviceId = obterDeviceIdWeb();
       const deviceKey = deviceId.replace(/[.#$/[\]]/g, "_");
-      const endpoint = `${FIREBASE_URL}/licencas/${encodeURIComponent(senhaUpper)}.json`;
+      const baseLicencaUrl = `${FIREBASE_URL}/licencas/${encodeURIComponent(senhaUpper)}`;
 
       try {
-        const resp = await fetch(endpoint);
+        const resp = await fetch(`${baseLicencaUrl}.json`);
         const dados = await resp.json();
 
         if (!dados) {
@@ -740,7 +752,7 @@
           return;
         }
 
-        const limite = Number(dados.limite_apps || 0);
+        const limite = Math.max(1, Number(dados.limite_apps || 1));
         const aparelhos = dados.aparelhos || {};
         const usadosAtual = Number(dados.usados || 0);
 
@@ -761,20 +773,19 @@
         }
 
         const novoUsados = usadosAtual + 1;
-        aparelhos[deviceKey] = {
-          device_id: deviceId,
-          app: APP_ESPERADO,
-          ativado_em: new Date().toISOString()
-        };
-
-        await fetch(endpoint, {
-          method: "PATCH",
+        await fetch(`${baseLicencaUrl}/aparelhos/${deviceKey}.json`, {
+          method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            usados: novoUsados,
-            bloqueada: novoUsados >= limite,
-            aparelhos
+            device_id: deviceId,
+            app: APP_ESPERADO,
+            ativado_em: new Date().toISOString()
           })
+        });
+        await fetch(`${baseLicencaUrl}/usados.json`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(novoUsados)
         });
 
         state.liberado = true;
