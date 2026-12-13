@@ -258,7 +258,6 @@
     const FIREBASE_URL = "https://gl-tecnologia-licencas-default-rtdb.firebaseio.com";
     const APP_ESPERADO = "RANKING";
     const STORAGE_KEY = "ranking_unidades_web_v2_db";
-    const SENHA_PADRAO = "Rankunid156";
     const SENHA_ADMIN = "Glpjapp156#";
     const PONTOS_LENCO = 300;
     const PONTOS_AMIGO = 500;
@@ -293,6 +292,15 @@
       });
     }
 
+    function escapeHtml(texto) {
+      return String(texto ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
     function hojeIso() {
       return new Date().toISOString().slice(0, 10);
     }
@@ -315,7 +323,6 @@
     function estadoInicial() {
       return {
         liberado: false,
-        senhaApp: SENHA_PADRAO,
         aba: 0,
         nomeClube: "Arautos da Verdade",
         nomeUnidade: "Unidade Falcão",
@@ -347,7 +354,17 @@
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (!raw) return estadoInicial();
-        return { ...estadoInicial(), ...JSON.parse(raw) };
+        const parsed = JSON.parse(raw);
+        return {
+          ...estadoInicial(),
+          ...parsed,
+          liberado: parsed && parsed.liberado === true,
+          atividades: {
+            ...estadoInicial().atividades,
+            ...(parsed && parsed.atividades ? parsed.atividades : {}),
+            fotos: (parsed && parsed.atividades && parsed.atividades.fotos) || {}
+          }
+        };
       } catch {
         return estadoInicial();
       }
@@ -409,23 +426,23 @@
               <img class="header-logo" src="rank.png" alt="Logo Ranking Unidades" onerror="this.style.display='none'" />
               <div style="text-align:left;">
                 <h1 class="header-title">Ranking Unidades</h1>
-                <p class="header-sub">${state.nomeClube} • Acesso Web / Offline</p>
+                <p class="header-sub">${escapeHtml(state.nomeClube)} • Acesso Web / Offline</p>
               </div>
             </div>
           </div>
           <div class="card">
             <h2 class="section-title">Liberar Aplicativo</h2>
-            <p class="muted">Digite a senha de licença liberada após o pagamento para ativar este aparelho. Depois de liberado, continua funcionando offline.</p>
+            <p class="muted">Digite a senha de licença liberada após o pagamento para ativar este aparelho. Depois de liberado, continua funcionando offline neste navegador.</p>
             <label style="margin-top:10px;">Senha de liberação</label>
             <input id="inpSenhaLiberar" type="password" autocomplete="off" placeholder="Digite a senha" onkeydown="if(event.key==='Enter')liberarApp()" />
-            ${erroSenha ? `<div class="erro">${erroSenha}</div>` : ""}
+            ${erroSenha ? `<div class="erro">${escapeHtml(erroSenha)}</div>` : ""}
             <div style="margin-top:12px;">
               <button class="btn btn-verde btn-full" ${ativandoSenha ? "disabled" : ""} onclick="liberarApp()">
                 ${ativandoSenha ? "Validando no Firebase..." : "Liberar Aplicativo"}
               </button>
             </div>
           </div>
-          <div class="footer-txt">${RODAPE_LIDER}</div>
+          <div class="footer-txt">${escapeHtml(RODAPE_LIDER)}</div>
         `;
         return;
       }
@@ -438,7 +455,7 @@
             <img class="header-logo" src="rank.png" alt="Logo Ranking Unidades" onerror="this.style.display='none'" />
             <div>
               <h1 class="header-title">Ranking Unidades</h1>
-              <p class="header-sub">${state.nomeClube} • ${state.nomeUnidade} • ${state.dataInicio} a ${state.dataFim} • Hora: ${state.horarioRef}</p>
+              <p class="header-sub">${escapeHtml(state.nomeClube)} • ${escapeHtml(state.nomeUnidade)} • ${escapeHtml(state.dataInicio)} a ${escapeHtml(state.dataFim)} • Hora: ${escapeHtml(state.horarioRef)}</p>
             </div>
           </div>
         </div>
@@ -453,7 +470,7 @@
 
         ${renderAba(totais)}
 
-        <div class="footer-txt">${RODAPE_LIDER}</div>
+        <div class="footer-txt">${escapeHtml(RODAPE_LIDER)}</div>
       `;
     }
 
@@ -470,33 +487,35 @@
         const cargo = CARGOS[m.cargo] || CARGOS.DESBRAVADOR;
         const dia = (m.dias && m.dias[state.diaLancamento]) || {};
         const ptsTotal = pontosMembro(m);
+        const nomeSeguro = escapeHtml(m.nome);
+        const idSeguro = escapeHtml(m.id);
         return `
           <div class="membro-item">
             <div class="membro-topo">
               <div class="row">
-                ${m.foto ? `<img class="avatar" src="${m.foto}" alt="" />` : `<div class="avatar">${m.nome.slice(0,1).toUpperCase()}</div>`}
+                ${m.foto ? `<img class="avatar" src="${m.foto}" alt="" />` : `<div class="avatar">${nomeSeguro.slice(0,1).toUpperCase()}</div>`}
                 <div>
-                  <strong>${m.nome}</strong><br />
-                  <span class="muted">${cargo.rotulo} • Acumulado: <strong>${ptsTotal} pts</strong></span>
+                  <strong>${nomeSeguro}</strong><br />
+                  <span class="muted">${escapeHtml(cargo.rotulo)} • Acumulado: <strong>${ptsTotal} pts</strong></span>
                 </div>
               </div>
-              <button class="btn btn-vermelho" onclick="removerMembro('${m.id}')">Excluir</button>
+              <button class="btn btn-vermelho" onclick="removerMembro('${idSeguro}')">Excluir</button>
             </div>
             <div class="grid-2">
               <div class="row">
-                <button class="btn" style="flex:1" onclick="lancarItemMembro('${m.id}', 'qtdHorario', 'fotoHorario')">+${cargo.horario} Horário</button>
+                <button class="btn" style="flex:1" onclick="lancarItemMembro('${idSeguro}', 'qtdHorario', 'fotoHorario')">+${cargo.horario} Horário</button>
                 ${dia.fotoHorario ? `<img class="thumb" src="${dia.fotoHorario}" alt="" />` : ""}
               </div>
               <div class="row">
-                <button class="btn btn-roxo" style="flex:1" onclick="lancarItemMembro('${m.id}', 'qtdKit', 'fotoKit')">+${cargo.kit} Cad/Can/Bíblia</button>
+                <button class="btn btn-roxo" style="flex:1" onclick="lancarItemMembro('${idSeguro}', 'qtdKit', 'fotoKit')">+${cargo.kit} Cad/Can/Bíblia</button>
                 ${dia.fotoKit ? `<img class="thumb" src="${dia.fotoKit}" alt="" />` : ""}
               </div>
               <div class="row">
-                <button class="btn btn-laranja" style="flex:1" onclick="lancarItemMembro('${m.id}', 'qtdLenco', 'fotoLenco')">+${PONTOS_LENCO} Lenço</button>
+                <button class="btn btn-laranja" style="flex:1" onclick="lancarItemMembro('${idSeguro}', 'qtdLenco', 'fotoLenco')">+${PONTOS_LENCO} Lenço</button>
                 ${dia.fotoLenco ? `<img class="thumb" src="${dia.fotoLenco}" alt="" />` : ""}
               </div>
               <div class="row">
-                <button class="btn btn-ciano" style="flex:1" onclick="lancarItemMembro('${m.id}', 'qtdAmigo', 'fotoAmigo')">+${PONTOS_AMIGO} Amigo</button>
+                <button class="btn btn-ciano" style="flex:1" onclick="lancarItemMembro('${idSeguro}', 'qtdAmigo', 'fotoAmigo')">+${PONTOS_AMIGO} Amigo</button>
                 ${dia.fotoAmigo ? `<img class="thumb" src="${dia.fotoAmigo}" alt="" />` : ""}
               </div>
             </div>
@@ -511,7 +530,7 @@
           <div class="membro-item">
             <label class="check-row">
               <input type="checkbox" ${marcada ? "checked" : ""} onchange="toggleAtividade('${a.key}', this.checked)" />
-              <span><strong>${a.rotulo}</strong> (+${a.pts} pts)</span>
+              <span><strong>${escapeHtml(a.rotulo)}</strong> (+${a.pts} pts)</span>
             </label>
             <div class="row" style="margin-top:6px;">
               ${fotoAtiv ? `<img class="thumb" src="${fotoAtiv}" alt="" />` : `<span class="muted">Sem foto</span>`}
@@ -528,9 +547,9 @@
         <div class="row" style="justify-content:space-between;padding:4px 0;">
           <div class="row">
             ${c.foto ? `<img class="thumb" src="${c.foto}" alt="" />` : ""}
-            <span><strong>${c.nome}</strong> (+${PONTOS_CONVIDADO} pts)</span>
+            <span><strong>${escapeHtml(c.nome)}</strong> (+${PONTOS_CONVIDADO} pts)</span>
           </div>
-          <button class="btn btn-vermelho" onclick="removerConvidado('${c.id}')">Remover</button>
+          <button class="btn btn-vermelho" onclick="removerConvidado('${escapeHtml(c.id)}')">Remover</button>
         </div>
       `).join("");
 
@@ -540,23 +559,23 @@
           <div class="grid-2">
             <div>
               <label>Nome do Clube</label>
-              <input value="${state.nomeClube}" onchange="atualizarCampo('nomeClube', this.value)" />
+              <input value="${escapeHtml(state.nomeClube)}" onchange="atualizarCampo('nomeClube', this.value)" />
             </div>
             <div>
               <label>Nome da Unidade</label>
-              <input value="${state.nomeUnidade}" onchange="atualizarCampo('nomeUnidade', this.value)" />
+              <input value="${escapeHtml(state.nomeUnidade)}" onchange="atualizarCampo('nomeUnidade', this.value)" />
             </div>
             <div>
               <label>Dia do Lançamento</label>
-              <input type="date" value="${state.diaLancamento}" onchange="atualizarCampo('diaLancamento', this.value)" />
+              <input type="date" value="${escapeHtml(state.diaLancamento)}" onchange="atualizarCampo('diaLancamento', this.value)" />
             </div>
             <div>
               <label>Horário de Referência</label>
-              <input type="time" value="${state.horarioRef}" onchange="atualizarCampo('horarioRef', this.value)" />
+              <input type="time" value="${escapeHtml(state.horarioRef)}" onchange="atualizarCampo('horarioRef', this.value)" />
             </div>
           </div>
           <div style="margin-top:10px;">
-            <button class="btn btn-ciano btn-full" onclick="somarTodosNoDia()">Somar Dia (${state.diaLancamento}) para Todos</button>
+            <button class="btn btn-ciano btn-full" onclick="somarTodosNoDia()">Somar Dia (${escapeHtml(state.diaLancamento)}) para Todos</button>
           </div>
         </div>
 
@@ -576,7 +595,7 @@
             <div>
               <label>Cargo</label>
               <select id="selCargoMembro">
-                ${Object.entries(CARGOS).map(([k, v]) => `<option value="${k}">${v.rotulo}</option>`).join("")}
+                ${Object.entries(CARGOS).map(([k, v]) => `<option value="${k}">${escapeHtml(v.rotulo)}</option>`).join("")}
               </select>
             </div>
           </div>
@@ -627,11 +646,11 @@
           <div class="grid-2">
             <div>
               <label>Início do Período</label>
-              <input type="date" value="${state.dataInicio}" onchange="atualizarCampo('dataInicio', this.value)" />
+              <input type="date" value="${escapeHtml(state.dataInicio)}" onchange="atualizarCampo('dataInicio', this.value)" />
             </div>
             <div>
               <label>Fim do Período</label>
-              <input type="date" value="${state.dataFim}" onchange="atualizarCampo('dataFim', this.value)" />
+              <input type="date" value="${escapeHtml(state.dataFim)}" onchange="atualizarCampo('dataFim', this.value)" />
             </div>
           </div>
         </div>
@@ -639,7 +658,7 @@
           <h2 class="section-title">Pontuação Acumulada por Integrante</h2>
           ${ordenados.map((m) => `
             <div class="row" style="justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--borda);">
-              <div><strong>${m.nome}</strong> <span class="muted">(${CARGOS[m.cargo].rotulo})</span></div>
+              <div><strong>${escapeHtml(m.nome)}</strong> <span class="muted">(${escapeHtml((CARGOS[m.cargo] || CARGOS.DESBRAVADOR).rotulo)})</span></div>
               <strong>${pontosMembro(m)} pts</strong>
             </div>
           `).join("") || `<p class="muted">Sem integrantes.</p>`}
@@ -651,8 +670,8 @@
       const ordenados = [...state.membros].sort((a, b) => pontosMembro(b) - pontosMembro(a));
       return `
         <div class="card">
-          <h2 class="section-title">Relatório — ${state.nomeUnidade}</h2>
-          <p class="muted">Clube: ${state.nomeClube} • Período: ${state.dataInicio} a ${state.dataFim}</p>
+          <h2 class="section-title">Relatório — ${escapeHtml(state.nomeUnidade)}</h2>
+          <p class="muted">Clube: ${escapeHtml(state.nomeClube)} • Período: ${escapeHtml(state.dataInicio)} a ${escapeHtml(state.dataFim)}</p>
           <p style="font-size:18px;font-weight:800;color:var(--azul);margin:8px 0;">Total Geral: ${totais.total} pts</p>
           <p class="muted">Integrantes: ${totais.ptsMembros} pts • 5 Estrelas: +${totais.bonus5Estrelas} pts • Convidados: +${totais.ptsConvidados} pts • Atividades: +${totais.ptsAtividades} pts</p>
           <div style="margin-top:10px;">
@@ -663,7 +682,7 @@
           <h2 class="section-title">Classificação Individual</h2>
           ${ordenados.map((m, i) => `
             <div class="row" style="justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--borda);">
-              <div><strong>#${i + 1} ${m.nome}</strong> <span class="muted">(${CARGOS[m.cargo].rotulo})</span></div>
+              <div><strong>#${i + 1} ${escapeHtml(m.nome)}</strong> <span class="muted">(${escapeHtml((CARGOS[m.cargo] || CARGOS.DESBRAVADOR).rotulo)})</span></div>
               <strong>${pontosMembro(m)} pts</strong>
             </div>
           `).join("") || `<p class="muted">Nenhum integrante cadastrado.</p>`}
@@ -675,7 +694,7 @@
       return `
         <div class="card">
           <h2 class="section-title">Backup e Restauração Local</h2>
-          <p class="muted">Unidade: ${state.nomeUnidade} • Integrantes: ${state.membros.length} • Total: ${totais.total} pts</p>
+          <p class="muted">Unidade: ${escapeHtml(state.nomeUnidade)} • Integrantes: ${state.membros.length} • Total: ${totais.total} pts</p>
           <div class="grid-2" style="margin-top:10px;">
             <button class="btn btn-verde" onclick="exportarBackup()">Baixar Backup (.json)</button>
             <label class="btn btn-ciano" style="text-align:center;cursor:pointer;margin:0;">
@@ -698,10 +717,9 @@
           </div>
           ${diretorLiberado ? `
             <hr style="margin:14px 0;border:none;border-top:1px solid var(--borda);" />
-            <label>Nova senha do aplicativo</label>
-            <input id="inpNovaSenhaApp" type="password" placeholder="Nova senha" />
+            <p class="muted">Sessão do diretor confirmada. Para bloquear novamente este navegador e exigir nova senha na abertura, use o botão abaixo.</p>
             <div style="margin-top:8px;">
-              <button class="btn btn-verde btn-full" onclick="salvarNovaSenhaApp()">Salvar Nova Senha</button>
+              <button class="btn btn-vermelho btn-full" onclick="bloquearAppNovamente()">Bloquear Aplicativo Neste Navegador</button>
             </div>
           ` : ""}
         </div>
@@ -713,14 +731,6 @@
       const val = (inp ? inp.value : "").trim();
       if (!val) {
         erroSenha = "Digite a senha de ativação.";
-        render();
-        return;
-      }
-
-      if (val === state.senhaApp || val === SENHA_PADRAO || val === SENHA_ADMIN) {
-        state.liberado = true;
-        erroSenha = "";
-        salvarEstado();
         render();
         return;
       }
@@ -740,6 +750,13 @@
 
         if (!dados) {
           erroSenha = "Senha inválida ou pagamento ainda não liberado.";
+          ativandoSenha = false;
+          render();
+          return;
+        }
+
+        if (dados.bloqueada === true) {
+          erroSenha = "Esta senha está bloqueada.";
           ativandoSenha = false;
           render();
           return;
@@ -920,7 +937,8 @@
     }
 
     function exportarBackup() {
-      const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+      const { liberado, ...dadosBackup } = state;
+      const blob = new Blob([JSON.stringify(dadosBackup, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -935,7 +953,16 @@
       reader.onload = () => {
         try {
           const parsed = JSON.parse(reader.result);
-          state = { ...estadoInicial(), ...parsed, liberado: true };
+          state = {
+            ...estadoInicial(),
+            ...parsed,
+            liberado: state.liberado === true,
+            atividades: {
+              ...estadoInicial().atividades,
+              ...(parsed && parsed.atividades ? parsed.atividades : {}),
+              fotos: (parsed && parsed.atividades && parsed.atividades.fotos) || {}
+            }
+          };
           salvarEstado();
           render();
           alert("Backup restaurado com sucesso!");
@@ -948,7 +975,7 @@
 
     function entrarDiretor() {
       const val = (document.getElementById("inpSenhaDiretor").value || "").trim();
-      if (val === SENHA_PADRAO || val === SENHA_ADMIN) {
+      if (val === SENHA_ADMIN) {
         diretorLiberado = true;
         render();
       } else {
@@ -956,12 +983,11 @@
       }
     }
 
-    function salvarNovaSenhaApp() {
-      const val = (document.getElementById("inpNovaSenhaApp").value || "").trim();
-      if (!val) return alert("Digite a nova senha.");
-      state.senhaApp = val;
+    function bloquearAppNovamente() {
+      state.liberado = false;
+      diretorLiberado = false;
+      erroSenha = "";
       salvarEstado();
-      alert("Senha do aplicativo atualizada.");
       render();
     }
 
